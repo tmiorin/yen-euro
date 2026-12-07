@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yen €">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Yen ↔ Euro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: rapido, asciutto, da usare al banco di un konbini
+   IDEA: un biglietto/scontrino giapponese: carta bianca, inchiostro sumi, timbro rosso hanko
+   PICTURE: il calcolatore stesso, cifre enormi; sotto il grafico del cambio
+   COLOUR+TYPE: bianco, sumi #16161a, rosso hinomaru #bc002d; Zen Kaku Gothic New
+   LAYOUT: una colonna da telefono, max 560px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111114);--ink:light-dark(#16161a,#f2f2f2);--mut:light-dark(#6b6b73,#9a9aa3);--line:light-dark(#e6e6ea,#2a2a30);--red:light-dark(#bc002d,#ff4d6d);--field:light-dark(#f5f5f7,#1c1c21)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Kaku Gothic New",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;margin:4px 0 14px}
+h1{font-size:20px;font-weight:900;margin:0;letter-spacing:.01em}
+.hanko{width:34px;height:34px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:900;font-size:17px}
+.calc{border:1.5px solid var(--ink);border-radius:18px;overflow:hidden}
+.row{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;padding:6px 14px 6px 0;background:var(--bg)}
+.row+.row{border-top:1.5px dashed var(--line)}
+.cur{font-size:30px;font-weight:900;text-align:center;color:var(--red)}
+.row label{display:block;font-size:13px;color:var(--mut);margin-bottom:-4px}
+.row input{width:100%;border:0;background:transparent;color:var(--ink);font:900 clamp(34px,11vw,48px)/1.15 "Zen Kaku Gothic New",system-ui,sans-serif;padding:2px 0 6px;outline:none;font-variant-numeric:tabular-nums}
+.row:focus-within{background:var(--field)}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}
+.chips button{min-height:44px;padding:0 8px;border:1.5px solid var(--line);border-radius:22px;background:var(--bg);color:var(--ink);font:700 15px "Zen Kaku Gothic New",system-ui,sans-serif;white-space:nowrap}
+.chips button:active{background:var(--field)}
+.chips .clr{color:var(--red);border-color:var(--red)}
+button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.row:focus-within .cur{text-decoration:underline 3px;text-underline-offset:6px}
+</style>
+<div class="top"><h1>Yen ↔ Euro</h1><div class="hanko" aria-hidden="true">円</div></div>
+<div class="calc">
+  <div class="row"><div class="cur">¥</div><div><label for="jpy">Yen</label><input id="jpy" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Importo in yen"></div></div>
+  <div class="row"><div class="cur">€</div><div><label for="eur">Euro</label><input id="eur" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Importo in euro"></div></div>
+</div>
+<div class="chips" id="chips"></div>
+
+<style>
+.rate{margin:26px 0 6px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:end}
+.big{font-size:30px;font-weight:900;line-height:1.1;white-space:nowrap}
+.big small{display:block;font-size:16px;font-weight:700;color:var(--mut);margin-top:4px}
+.chg{font-weight:700;font-size:15px;text-align:right;white-space:nowrap}
+.meta{grid-column:1/-1;font-size:13px;color:var(--mut)}
+.note{font-size:13px;color:var(--mut);margin:2px 0 0}
+</style>
+<section class="rate" aria-live="polite">
+  <div class="big" id="rbig">—</div>
+  <div class="chg" id="rchg"></div>
+  <div class="meta" id="rmeta">Caricamento…</div>
+</section>
+<p class="note">Tasso di riferimento: carte e cambiavalute aggiungono di solito un margine dell'1–3% o più.</p>
+
+<style>
+.ch{margin-top:22px}
+.chhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h2{font-size:17px;margin:0;font-weight:900}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{min-width:52px;min-height:40px;border:0;background:transparent;color:var(--ink);font:700 14px "Zen Kaku Gothic New",system-ui,sans-serif}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fig{position:relative;height:300px;margin-top:10px}
+.fig canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
+.hint{font-size:13px;color:var(--mut);margin:6px 0 0}
+</style>
+<section class="ch">
+  <div class="chhead"><h2>Yen per 1 €</h2>
+    <div class="seg" id="seg"><button data-d="7">1S</button><button data-d="31" aria-pressed="true">1M</button><button data-d="0">Tutto</button></div>
+  </div>
+  <div class="fig"><canvas id="cv" aria-label="Andamento del cambio euro-yen"></canvas></div>
+  <p class="hint">Pizzica per zoomare, trascina per scorrere. Linea più alta = yen più debole (con 1 € compri più yen).</p>
+</section>
+</main>
+
+<script id="data" type="application/json">{"src":"BCE","r":[["2026-09-25",179.7],["2026-09-28",178.5],["2026-09-29",178.41],["2026-09-30",178.27],["2026-10-01",178.49],["2026-10-02",176.99],["2026-10-05",177.28],["2026-10-06",178.15],["2026-10-07",176.85],["2026-10-08",177.05],["2026-10-09",177.34],["2026-10-12",177.33],["2026-10-13",176.91],["2026-10-14",177.39],["2026-10-15",177.06],["2026-10-16",177.82],["2026-10-19",177.63],["2026-10-20",177.34],["2026-10-21",177.36],["2026-10-22",175.97],["2026-10-23",175.51],["2026-10-26",176.15],["2026-10-27",175.97],["2026-10-28",175.86],["2026-10-29",175.92],["2026-10-30",175.68],["2026-11-02",177.1],["2026-11-03",176.95],["2026-11-04",178.3],["2026-11-05",177.85],["2026-11-06",176.77],["2026-11-09",176.79],["2026-11-10",177.38],["2026-11-11",177.18],["2026-11-12",176.96],["2026-11-13",176.83],["2026-11-16",175.78],["2026-11-17",175.05],["2026-11-18",174.85],["2026-11-19",175.84],["2026-11-20",174.35],["2026-11-23",174.01],["2026-11-24",174.39],["2026-11-25",174.22],["2026-11-26",174.79],["2026-11-27",174.81],["2026-11-30",173.91],["2026-12-01",174.37],["2026-12-02",175.17],["2026-12-03",173.61],["2026-12-04",173.95]]}</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+let R = D.r;
+try{ const c = JSON.parse(localStorage.getItem('yen-eur-rates')||'null'); if (c && c.r && c.r.length && c.r[c.r.length-1][0] > R[R.length-1][0]) R = c.r; }catch(e){}
+let rate = R[R.length-1][1], rateDate = R[R.length-1][0], rateSrc = 'BCE (riferimento ufficiale)';
+const $ = id => document.getElementById(id);
+const jpy = $('jpy'), eur = $('eur');
+const fJ = new Intl.NumberFormat('it-IT',{maximumFractionDigits:0,useGrouping:'always'});
+const fE = new Intl.NumberFormat('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:'always'});
+const fR = new Intl.NumberFormat('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dLong = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'}); };
+const dShort = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d).toLocaleDateString('it-IT',{day:'numeric',month:'short'}); };
+
+const parseJ = s => { const t = s.replace(/[^\d,]/g,'').replace(',','.'); return t ? parseFloat(t) : NaN; };
+const parseE = s => { let t = s.replace(/\s/g,''); const i = Math.max(t.lastIndexOf(','), t.lastIndexOf('.'));
+  if (i >= 0 && t.length - i - 1 <= 2) t = t.slice(0,i).replace(/[.,]/g,'') + '.' + t.slice(i+1); else t = t.replace(/[.,]/g,'');
+  t = t.replace(/[^\d.]/g,''); return t ? parseFloat(t) : NaN; };
+
+let last = 'jpy';
+function fromJ(){ const v = parseJ(jpy.value); eur.value = isNaN(v) ? '' : fE.format(v/rate); last='jpy'; save(); }
+function fromE(){ const v = parseE(eur.value); jpy.value = isNaN(v) ? '' : fJ.format(v*rate); last='eur'; save(); }
+function save(){ try{ localStorage.setItem('yen-eur', JSON.stringify({last, j:jpy.value, e:eur.value})); }catch(e){} }
+jpy.addEventListener('input', fromJ);
+eur.addEventListener('input', fromE);
+jpy.addEventListener('focus', () => jpy.select());
+eur.addEventListener('focus', () => eur.select());
+
+const presets = [500,1000,3000,5000,10000];
+$('chips').innerHTML = presets.map(p => `<button data-v="${p}">¥${fJ.format(p)}</button>`).join('') + '<button class="clr" data-v="">Azzera</button>';
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return;
+  jpy.value = b.dataset.v ? fJ.format(+b.dataset.v) : ''; fromJ(); });
+
+function showRate(){
+  $('rbig').innerHTML = `1 € = ${fR.format(rate)} ¥ <small>1.000 ¥ = ${fE.format(1000/rate)} € · 10.000 ¥ = ${fE.format(10000/rate)} €</small>`;
+  const ref = monthAgo();
+  if (ref){ const diff = rate - ref[1], pct = diff/ref[1]*100;
+    $('rchg').innerHTML = `<span style="color:${diff<0?'var(--red)':'inherit'}">${diff>=0?'+':''}${fR.format(pct)}%</span><br><span style="font-weight:400;font-size:13px;color:var(--mut)">vs ${dShort(ref[0])}</span>`; }
+  $('rmeta').textContent = `Aggiornato al ${dLong(rateDate)} · fonte: ${rateSrc}`;
+  if (last === 'eur') fromE(); else fromJ();
+}
+function monthAgo(){ const [y,m,d] = rateDate.split('-').map(Number); const t = new Date(y,m-1,d-30);
+  const k = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+  let best = null; for (const p of R) if (p[0] <= k) best = p; return best; }
+
+try{ const s = JSON.parse(localStorage.getItem('yen-eur')||'null'); if (s){ last = s.last; jpy.value = s.j||''; eur.value = s.e||''; } }catch(e){}
+showRate();
+
+// Aggiornamento dal vivo: storico BCE (Frankfurter) + ultimo tasso di mercato (currency-api)
+const iso = t => `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+async function getJSON(u){ const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+  try{ const r = await fetch(u,{signal:ctl.signal,cache:'no-store'}); if (!r.ok) throw 0; return await r.json(); } finally{ clearTimeout(tm); } }
+async function refresh(){
+  try{
+    const t = new Date(); t.setDate(t.getDate()-95);
+    const j = await getJSON(`https://api.frankfurter.dev/v1/${iso(t)}..?from=EUR&to=JPY`);
+    const nr = Object.keys(j.rates||{}).sort().map(k => [k, Number(j.rates[k].JPY)]).filter(p => p[1] > 50 && p[1] < 500);
+    if (nr.length > 10){ R = nr; try{ localStorage.setItem('yen-eur-rates', JSON.stringify({r:R})); }catch(e){}
+      if (rateSrc.startsWith('BCE')){ rate = R[R.length-1][1]; rateDate = R[R.length-1][0]; }
+      showRate(); if (chart){ chart.data.labels = R.map(p=>dShort(p[0])); chart.data.datasets[0].data = R.map(p=>p[1]); chart.update('none'); setRange(31); } }
+  }catch(e){}
+  try{
+  const j = await getJSON('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/eur.min.json'); const v = Number(j && j.eur && j.eur.jpy); const dt = String(j.date||'');
+  if (v > 50 && v < 500 && /^\d{4}-\d{2}-\d{2}$/.test(dt) && dt > rateDate){ rate = v; rateDate = dt; rateSrc = 'mercato (currency-api)'; showRate(); }
+  }catch(e){}
+  if (!navigator.onLine) $('rmeta').textContent += ' · offline, ultimo dato salvato';
+}
+refresh();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// Grafico
+function css(v){ const el = document.createElement('i'); el.style.color = `var(${v})`; document.body.appendChild(el);
+  const c = getComputedStyle(el).color; el.remove(); return c || '#bc002d'; }
+const alpha = (c,a) => c.startsWith('rgb(') ? c.replace('rgb(','rgba(').replace(')',`,${a})`) : c;
+let chart = null;
+function idxFor(days){ if (!days) return 0; const [y,m,d] = R[R.length-1][0].split('-').map(Number); const t = new Date(y,m-1,d-days);
+  const k = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
+  const i = R.findIndex(p => p[0] >= k); return Math.max(0,i); }
+function setRange(days){ if (!chart) return; chart.resetZoom('none'); if (days) chart.zoomScale('x',{min:idxFor(days),max:R.length-1},'none');
+  for (const b of $('seg').children) b.setAttribute('aria-pressed', String(+b.dataset.d === days)); }
+$('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRange(+b.dataset.d); });
+
+function build(){
+  if (!window.Chart) { $('cv').parentElement.innerHTML = '<p class="hint" style="padding-top:40px">Grafico non disponibile (librerie non caricate).</p>'; return; }
+  if (window.ChartZoom) { try{ Chart.register(window.ChartZoom); }catch(e){} }
+  const red = css('--red'), mut = css('--mut'), line = css('--line'), ink = css('--ink');
+  chart = new Chart($('cv'), {
+    type:'line',
+    data:{ labels:R.map(p=>dShort(p[0])), datasets:[{ data:R.map(p=>p[1]), borderColor:red, borderWidth:2.5, pointRadius:0, pointHitRadius:12, pointHoverRadius:5, pointHoverBackgroundColor:red, tension:.25, fill:{target:'start'}, backgroundColor:alpha(red,.1) }] },
+    options:{ responsive:true, maintainAspectRatio:false, animation:false, interaction:{mode:'index',intersect:false},
+      scales:{ x:{ grid:{display:false}, ticks:{color:mut, maxRotation:0, autoSkip:true, maxTicksLimit:5, font:{family:'Zen Kaku Gothic New',size:12}} },
+               y:{ position:'right', grid:{color:line}, border:{display:false}, ticks:{color:mut, maxTicksLimit:6, font:{family:'Zen Kaku Gothic New',size:12}, callback:v=>fR.format(v)} } },
+      plugins:{ legend:{display:false},
+        tooltip:{ backgroundColor:ink, titleColor:css('--bg'), bodyColor:css('--bg'), displayColors:false, callbacks:{ title:i=>dLong(R[i[0].dataIndex][0]), label:i=>`1 € = ${fR.format(i.parsed.y)} ¥` } },
+        zoom:{ limits:{ x:{min:'original',max:'original',minRange:4} },
+          pan:{ enabled:true, mode:'x', onPanComplete:clearSeg },
+          zoom:{ pinch:{enabled:true}, wheel:{enabled:true}, mode:'x', onZoomComplete:clearSeg } } } }
+  });
+  setRange(31);
+}
+function clearSeg(){ for (const b of $('seg').children) b.setAttribute('aria-pressed','false'); }
+if (document.readyState === 'complete') build(); else window.addEventListener('load', build);
+}
+</script>
+<script src="chart.umd.min.js"></script>
+<script src="hammer.min.js"></script>
+<script src="chartjs-plugin-zoom.min.js"></script>
+</body>
+</html>
